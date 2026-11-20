@@ -265,6 +265,10 @@ static best_fattn_kernel ggml_sycl_get_best_fattn_kernel(const int device, const
     }
 #endif // GGML_SYCL_FA_ALL_QUANTS
 
+    if (!ggml_sycl_fattn_kv_type_supported(K->type) || !ggml_sycl_fattn_kv_type_supported(V->type)) {
+        return BEST_FATTN_KERNEL_NONE;
+    }
+
     // q4_0 / q8_0 K/V decode and small batches on Xe2: read the cache directly, no F16 copy of K and V
     if (ggml_sycl_flash_attn_ext_dpas_supported(device, dst)) {
         return BEST_FATTN_KERNEL_DPAS;

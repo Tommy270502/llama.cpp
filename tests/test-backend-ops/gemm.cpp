@@ -1183,6 +1183,16 @@ void add_eval_cases_gemm(std::vector<std::unique_ptr<test_case>> & test_cases) {
         test_cases.emplace_back(new test_mul_mat(GGML_TYPE_Q4_K, GGML_TYPE_F32, m, 2, 1024, { 1, 1 }, { 1, 1 }));
     }
 
+    // IQ4 mat-vec with persistent work-groups: an odd row tail, and enough rows for several rows per sub-group.
+    for (int64_t rows : {33, 6001}) {
+        for (int64_t m_batch : {1, 2, 3, 4, 8}) {
+            for (ggml_type type : {GGML_TYPE_IQ4_XS, GGML_TYPE_IQ4_NL}) {
+                test_cases.emplace_back(new test_mul_mat(type, GGML_TYPE_F32, rows, m_batch, 512, {1, 1}, {1, 1},
+                    {0, 1, 2, 3}, 0, 1, false, 0, 0, 0, true));
+            }
+        }
+    }
+
     test_cases.emplace_back(new test_mul_mat(GGML_TYPE_Q4_0, GGML_TYPE_F32, 2880, 32, 2880, {1, 1}, {1, 1}));
     test_cases.emplace_back(new test_mul_mat(GGML_TYPE_Q8_0, GGML_TYPE_F32, 2880, 32, 2880, {1, 1}, {1, 1}));
     test_cases.emplace_back(new test_mul_mat(GGML_TYPE_MXFP4, GGML_TYPE_F32, 2880, 32, 2880, {1, 1}, {1, 1}));

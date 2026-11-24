@@ -2109,12 +2109,14 @@ template <> struct reorder_vec_dot_q_sycl<GGML_TYPE_IQ4_XS> : reorder_vec_dot_iq
     __dpct_inline__ static weights load(const void * __restrict__ vbq, const std::pair<int, int> ibx_offset,
                                         const std::pair<int, int> d_offset, const int & iqs) {
         const uint8_t * base     = static_cast<const uint8_t *>(vbq);
-        const uint8_t * meta     = base + d_offset.first;
         const int       ib32     = iqs / 4;
-        const uint16_t  scales_h = *reinterpret_cast<const uint16_t *>(meta + offsetof(block_iq4_xs, scales_h));
-        const uint8_t   scales_l = meta[offsetof(block_iq4_xs, scales_l) + ib32 / 2];
-        const int       ls       = ((scales_l >> (4 * (ib32 % 2))) & 0xf) | (((scales_h >> (2 * ib32)) & 3) << 4);
-        const float     d        = (float) *reinterpret_cast<const ggml_half *>(meta + offsetof(block_iq4_xs, d));
+        // the 8-byte {d, scales_h, scales_l} record in one load
+        static_assert(offsetof(block_iq4_xs, qs) == 8 && offsetof(block_iq4_xs, scales_l) == 4);
+        const sycl::uint2 meta     = *reinterpret_cast<const sycl::uint2 *>(base + d_offset.first);
+        const uint32_t    scales_l = meta.y() >> (4 * ib32);
+        const uint32_t    scales_h = meta.x() >> (16 + 2 * ib32);
+        const int         ls       = (scales_l & 0xf) | ((scales_h & 3) << 4);
+        const float       d        = (float) sycl::bit_cast<sycl::half>((uint16_t) meta.x());
         return decode(base + ibx_offset.first + sizeof(int) * iqs, d * (ls - 32));
     }
 

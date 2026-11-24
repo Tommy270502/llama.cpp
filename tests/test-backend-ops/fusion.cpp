@@ -4954,6 +4954,16 @@ void add_eval_cases_fusion(std::vector<std::unique_ptr<test_case>> & test_cases)
             false, 16, 8, false, false, true, false, { 1, 1 }));
     }
 
+    // IQ4 mat-vec with persistent work-groups: an odd row tail, and enough rows for several rows per sub-group.
+    for (int64_t rows : {33, 6001}) {
+        for (int64_t m_batch : {1, 2, 3, 4, 8}) {
+            for (ggml_glu_op glu_op : {GGML_GLU_OP_SWIGLU, GGML_GLU_OP_GEGLU}) {
+                test_cases.emplace_back(new test_mul_mat_fusion(GGML_TYPE_IQ4_XS, glu_op, m_batch, rows, 512,
+                    false, 1, 1, false, false, true, false, { 1, 1 }));
+            }
+        }
+    }
+
     // Fused gate/up + GLU on the MMQ path, only used if its tiling is efficient: ~1280 tiles per case, one case per type and GLU op.
     test_cases.emplace_back(new test_mul_mat_fusion(GGML_TYPE_Q4_K,   GGML_GLU_OP_SWIGLU,        17, 81920, 256, false, 1, 1, false, false, true, false, { 1, 1 }));
     test_cases.emplace_back(new test_mul_mat_fusion(GGML_TYPE_Q5_K,   GGML_GLU_OP_GEGLU,        150, 40960, 256, false, 1, 1, false, false, true, false, { 1, 1 }));

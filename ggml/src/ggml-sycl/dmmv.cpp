@@ -843,11 +843,10 @@ static void dequantize_mul_mat_vec_q4_k_reorder(const void *__restrict__ vx,
     const int ib0 = row*num_blocks_per_row;
 
     // SOA base pointers for the reordered layout:
-    //   [qs: nb * QK_K/2] [scales: nb * K_SCALE_SIZE] [dm: nb * sizeof(half2)]
+    //   [qs: nb * QK_K/2] [scales dm: nb * (K_SCALE_SIZE + sizeof(half2))]
     const int nb = nrows * num_blocks_per_row;
     const uint8_t     * qs_base     = (const uint8_t *)vx;
-    const uint8_t     * scales_base = qs_base + (size_t)nb * (QK_K / 2);
-    const sycl::half2 * dm_base     = (const sycl::half2 *)(scales_base + (size_t)nb * K_SCALE_SIZE);
+    const uint8_t     * scdm_base   = qs_base + (size_t)nb * (QK_K / 2);
 
 #if QK_K == 256
     const uint16_t kmask1 = 0x3f3f;
@@ -884,8 +883,9 @@ static void dequantize_mul_mat_vec_q4_k_reorder(const void *__restrict__ vx,
 
     for (int i = ix; i < num_blocks_per_row; i += K_QUANTS_PER_ITERATION) {
         const int bi = ib0 + i;
+        const uint8_t * scdm = scdm_base + (size_t) bi * (K_SCALE_SIZE + sizeof(sycl::half2));
 
-        const sycl::half2 dm_val = dm_base[bi];
+        const sycl::half2 dm_val = *(const sycl::half2 *) (scdm + K_SCALE_SIZE);
         const float dall = dm_val[0];
         const float dmin = dm_val[1];
 
@@ -896,7 +896,7 @@ static void dequantize_mul_mat_vec_q4_k_reorder(const void *__restrict__ vx,
             const float   * y1 = yy + i*QK_K + y_offset;
             const float   * y2 = y1 + 128;
 
-            const uint16_t * a = (const uint16_t *)(scales_base + bi * K_SCALE_SIZE);
+            const uint16_t * a = (const uint16_t *)(scdm);
             aux[0] = a[im+0] & kmask1;
             aux[1] = a[im+2] & kmask1;
             aux[2] = ((a[im+4] >> 0) & kmask2) | ((a[im+0] & kmask3) >> 2);
@@ -955,13 +955,14 @@ static void dequantize_mul_mat_vec_q4_k_reorder(const void *__restrict__ vx,
 
     for (int i = ix; i < num_blocks_per_row; i += 2*K_QUANTS_PER_ITERATION) {
         const int bi = ib0 + i;
+        const uint8_t * scdm = scdm_base + (size_t) bi * (K_SCALE_SIZE + sizeof(sycl::half2));
 
         const uint8_t * q = qs_base + bi * (QK_K / 2) + step;
         const float   * y = yy + i*QK_K + step;
-        const uint16_t * a = (const uint16_t *)(scales_base + bi * K_SCALE_SIZE);
+        const uint16_t * a = (const uint16_t *)(scdm);
         aux16[0] = a[0] & 0x0f0f;
         aux16[1] = (a[0] >> 4) & 0x0f0f;
-        const sycl::half2 dm_val = dm_base[bi];
+        const sycl::half2 dm_val = *(const sycl::half2 *) (scdm + K_SCALE_SIZE);
         const float d = (float)dm_val[0];
         const float m = (float)dm_val[1];
         float sum = 0.f;

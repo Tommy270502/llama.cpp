@@ -1237,8 +1237,8 @@ static void dequantize_block_q4_K_reorder(const void * __restrict__ vx, dst_t * 
 
     const uint8_t * base          = static_cast<const uint8_t *>(vx);
     const size_t    qs_offset     = i * (QK_K / 2);
-    const size_t    scales_offset = nb * (QK_K / 2) + i * K_SCALE_SIZE;
-    const size_t    dm_offset     = nb * (QK_K / 2) + nb * K_SCALE_SIZE + i * sizeof(ggml_half2);
+    const size_t    scales_offset = nb * (QK_K / 2) + i * (K_SCALE_SIZE + sizeof(ggml_half2));
+    const size_t    dm_offset     = scales_offset + K_SCALE_SIZE;
 
     const uint8_t *    qs_ptr     = base + qs_offset;
     const uint8_t *    scales_ptr = base + scales_offset;

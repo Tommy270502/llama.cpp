@@ -169,15 +169,15 @@ template <> struct ggml_sycl_layout<block_q3_K> {
 
 // q4_K, 144 bytes a block
 //   canonical block:  [dm 4][scales 12][qs 128]
-//   reorder streams:  [qs][scales][dm], each over every block of the slice
+//   reorder streams:  [qs][scales dm], the scales and dm interleaved in a 16 byte record a block
 template <> struct ggml_sycl_layout<block_q4_K> {
     enum { QS, SC, DM, N };
 
     // { offset in the canonical block, bytes a block }, in reorder stream order
     static constexpr ggml_sycl_seg seg[N] = {
-        { 16, 128 }, // qs: 256 4-bit codes
-        { 4, 12 },   // scales: 6-bit scales and mins of the 8 sub-blocks
-        { 0, 4 },    // dm: f16 super-scale and super-min
+        { 16, 128 },  // qs: 256 4-bit codes
+        { 4, 12 },    // scales: 6-bit scales and mins of the 8 sub-blocks
+        { 0, 4, true }, // dm: f16 super-scale and super-min; joins scales' 16 byte record
     };
 };
 

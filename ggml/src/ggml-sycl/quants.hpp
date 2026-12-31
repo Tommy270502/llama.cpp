@@ -122,8 +122,8 @@ template <> struct block_q_t<GGML_TYPE_Q4_K> {
 
     static constexpr std::pair<int, int> get_d_offset(int nrows, int ncols, const int block_index) {
         auto nblocks = (nrows * (ncols / QK_K));
-        return { nblocks * (QK_K / 2) + (block_index * K_SCALE_SIZE),
-                 (nblocks * QK_K / 2) + (nblocks * K_SCALE_SIZE) + (block_index * sizeof(ggml_half2)) };
+        auto scdm    = nblocks * (QK_K / 2) + block_index * (K_SCALE_SIZE + sizeof(ggml_half2));
+        return { scdm, scdm + K_SCALE_SIZE };
     }
 
     static constexpr int block_to_q8_1_ratio() { return traits::qk / QK8_1; }

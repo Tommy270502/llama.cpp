@@ -4823,12 +4823,12 @@ static bool reorder_qw_q8_0(uint8_t * data_device, const int ncols, const int nr
 static bool reorder_qw_q4_k(uint8_t * data_device, size_t size, size_t offset, dpct::queue_ptr stream) {
     GGML_ASSERT(offset == 0);
     return reorder_qw_planar<block_q4_K>(__func__, data_device, size, offsetof(block_q4_K, qs), QK_K / 2,
-        [](const block_q4_K & x, int64_t ib, uint8_t * tail, int64_t nblocks) {
-            uint8_t * scales = tail;
+        [](const block_q4_K & x, int64_t ib, uint8_t * tail, int64_t) {
+            uint8_t * scdm = tail + ib * (K_SCALE_SIZE + (int64_t) sizeof(x.dm));
             for (int j = 0; j < K_SCALE_SIZE; ++j) {
-                scales[ib * K_SCALE_SIZE + j] = x.scales[j];
+                scdm[j] = x.scales[j];
             }
-            ((sycl::half2 *) (scales + K_SCALE_SIZE * nblocks))[ib] = x.dm;
+            ((sycl::half2 *) (scdm + K_SCALE_SIZE))[0] = x.dm;
         }, stream);
 }
 
@@ -4916,17 +4916,17 @@ static bool reorder_qw_q4_k_moe(uint8_t * data_device, size_t expert_bytes, int6
             const block_q4_K * x    = (const block_q4_K *) (tmp_buf + (size_t) e * expert_bytes);
             uint8_t *          base = chunk + (size_t) e * expert_bytes;
 
-            auto * qs_ptr     = base;
-            auto * scales_ptr = qs_ptr + QK_K / 2 * blocks_per_expert;
-            auto * dm_ptr     = (sycl::half2 *) (scales_ptr + K_SCALE_SIZE * blocks_per_expert);
+            auto * qs_ptr   = base;
+            auto * scdm_ptr = qs_ptr + QK_K / 2 * blocks_per_expert;
 
             for (int j = 0; j < QK_K / 2; ++j) {
                 qs_ptr[ib * (QK_K / 2) + j] = x[ib].qs[j];
             }
+            uint8_t * scdm = scdm_ptr + ib * (K_SCALE_SIZE + (int) sizeof(x[ib].dm));
             for (int j = 0; j < K_SCALE_SIZE; ++j) {
-                scales_ptr[ib * K_SCALE_SIZE + j] = x[ib].scales[j];
+                scdm[j] = x[ib].scales[j];
             }
-            dm_ptr[ib] = x[ib].dm;
+            ((sycl::half2 *) (scdm + K_SCALE_SIZE))[0] = x[ib].dm;
         });
         if (!g_ggml_sycl_use_async_mem_op) {
             reorder_event.wait_and_throw();

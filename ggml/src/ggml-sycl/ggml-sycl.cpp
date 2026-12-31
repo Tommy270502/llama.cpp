@@ -5608,7 +5608,7 @@ static void ggml_sycl_mul_mat(ggml_backend_sycl_context & ctx, const ggml_tensor
         }
     }
 
-    if (!split && src0->type == GGML_TYPE_F16 && ggml_is_permuted(src0) && ggml_is_permuted(src1) && src1->ne[1] == 1) {
+    if (!split && src0->type == GGML_TYPE_F16 && ggml_is_permuted(src0) && ggml_is_permuted(src1) && src1->type == GGML_TYPE_F32 && src1->ne[1] == 1) {
         // TODO: Refactor and cleanup of mul mat dispatching.
         if (src0->ne[3] == 1 && src1->ne[3] == 1) {
             // KQ single-batch
@@ -6378,14 +6378,15 @@ static void ggml_sycl_mul_mat_id(ggml_backend_sycl_context & ctx,
 
             src0_row.data = src0_original + i02*nb02;
 
-            GGML_ASSERT(nb11 == sizeof(float)*ne10);
             GGML_ASSERT(nb1 == sizeof(float)*ne0);
-            src1_row.data = src1_contiguous.get() + expert_row_offset*nb11;
+            // src1_contiguous holds tight rows regardless of src1's own (possibly strided) layout
+            const int64_t nb1c = (int64_t) sizeof(float)*ne10;
+            src1_row.data = src1_contiguous.get() + expert_row_offset*nb1c;
             src1_row.ne[1] = num_src1_rows;
 
-            src1_row.nb[1] = nb11;
-            src1_row.nb[2] = num_src1_rows*nb11;
-            src1_row.nb[3] = num_src1_rows*nb11;
+            src1_row.nb[1] = nb1c;
+            src1_row.nb[2] = num_src1_rows*nb1c;
+            src1_row.nb[3] = num_src1_rows*nb1c;
 
             dst_row.data = dst_contiguous.get() + expert_row_offset*nb1;
             dst_row.ne[1] = num_src1_rows;
@@ -8022,6 +8023,13 @@ static bool do_ggml_backend_sycl_device_supports_op(ggml_backend_dev_t dev, cons
                 }
 
                 if (src0_type == GGML_TYPE_TQ2_0 || src0_type == GGML_TYPE_TQ1_0 || src0_type == GGML_TYPE_PTQ1_0) {
+                    return false;
+                }
+
+                // Plain (non-permuted) views with padded rows (odd-offset tests, strided row views) are not
+                // handled by any kernel path; reject them here instead of computing wrong results.
+                if ((!ggml_is_permuted(a) && !ggml_is_contiguous(a)) ||
+                    (!ggml_is_permuted(b) && !ggml_is_contiguous(b))) {
                     return false;
                 }
 
